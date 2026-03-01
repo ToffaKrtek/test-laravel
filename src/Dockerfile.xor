@@ -1,0 +1,18 @@
+FROM cryphptor-cryphptor:latest as encryptor
+COPY . /app/src/
+RUN /usr/local/bin/cryphptor -key="testencryptionkey12345testencrypt" -root="/app/src" -dist="/app/encrypted"
+
+FROM cryphptor-xor-7.4:latest
+
+RUN apt-get update && apt-get install -y \
+    git \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /var/www/laravel
+COPY --from=encryptor /app/encrypted /var/www/laravel
+RUN chown -R www-data:www-data /var/www/laravel
+
+EXPOSE 9000
+ENTRYPOINT ["docker-php-entrypoint"]
+CMD ["php-fpm"]

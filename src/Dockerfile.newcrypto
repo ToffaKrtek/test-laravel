@@ -1,0 +1,34 @@
+# Stage шифрования - шифруем исходный код Laravel
+FROM cryphptor-xor-8.4:latest as encryptor
+
+WORKDIR /app
+
+# Копируем исходный код Laravel
+COPY . /app/src/
+
+# Устанавливаем зависимости Laravel
+WORKDIR /app/src
+# RUN composer install --no-dev --optimize-autoloader
+
+# Шифруем все PHP файлы ключом test_encryption_key
+# Отключаем интерактивное подтверждение
+RUN echo "YES" | encrypt-php "test_encryption_key" /app/src
+
+
+# Финальный образ - runtime с зашифрованным приложением
+FROM cryphptor-xor-8.4:latest
+
+
+# Копируем зашифрованное приложение из stage encryptor
+COPY --from=encryptor /app/src /var/www/laravel
+WORKDIR /var/www/laravel
+
+# Создаем необходимые директории и настраиваем права
+RUN chown -R www-data:www-data /var/www/laravel
+
+# Устанавливаем ключ расшифровки
+ENV XOR_DECRYPT_KEY=test_encryption_key
+
+EXPOSE 9000
+
+CMD [php-fpm]

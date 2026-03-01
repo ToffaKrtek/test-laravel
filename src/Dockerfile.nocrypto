@@ -1,0 +1,14 @@
+FROM cryphptor-phpfpm-8.4:latest
+
+RUN apt-get update && apt-get install -y \
+    git \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /var/www/laravel
+COPY . /var/www/laravel
+RUN chown -R www-data:www-data /var/www/laravel
+
+EXPOSE 9000
+ENTRYPOINT ["docker-php-entrypoint"]
+CMD ["php-fpm"]

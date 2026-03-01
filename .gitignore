@@ -1,0 +1,21 @@
+# Laravel в директории src/
+src/vendor/
+src/.env
+src/.env.*
+src/storage/
+src/bootstrap/cache/
+
+# Docker volumes
+mysql/
+redis/
+
+# Node modules
+node_modules/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+

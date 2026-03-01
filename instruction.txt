@@ -1,0 +1,139 @@
+    Инструкция по шифрованию Laravel-проекта и запуску в Docker Compose
+
+    1. Сборка образов cryphptor
+
+    Сначала соберите все необходимые образы:
+
+      1 cd /home/toffa/projects/cryphptor
+      2
+      3 # Сборка всех образов
+      4 make docker
+      5
+      6 # Или по отдельности:
+      7 make cryphptor-docker          # образ с CLI инструментом
+      8 make docker-latest             # образ с PHP-FPM 8.1 и расширением
+      9 make docker-74                 # образ с PHP-FPM 7.4 и расширением
+     10 make docker-84                 # образ с PHP-FPM 8.4 и расширением
+
+    2. Шифрование Laravel-проекта с помощью Docker-образа
+
+    Запустите шифрование вашего Laravel-проекта с помощью Docker-образа:
+
+     1 # Запуск шифрования в контейнере
+     2 docker run --rm \
+     3   -v /path/to/your/laravel/project:/app/src \
+     4   -v /path/to/encrypted/output:/app/dist \
+     5   -e ENCRYPTION_KEY="ваш_секретный_ключ_длиной_32_символа" \
+     6   cryphptor:latest -key="$ENCRYPTION_KEY" -root="/app/src" -dist="/app/dist"
+
+    3. Подготовка Dockerfile для вашего Laravel-приложения (мульти-этапная сборка)
+
+    Создайте или обновите Dockerfile вашего Laravel-приложения следующим содержимым:
+
+      1 # Этап 1: Используем образ cryphptor для шифрования файлов
+      2 FROM cryphptor:latest as encryptor
+      3
+      4 # Копируем исходный код Laravel-приложения
+      5 COPY . /app/src/
+      6
+      7 # Шифруем файлы
+      8 RUN /dist/cryphptor -key="${ENCRYPTION_KEY}" -root="/app/src" -dist="/app/encrypted"
+      9
+     10 # Этап 2: Используем образ PHP-FPM с расширением cryphptor
+     11 FROM cryphptor-phpfpm:latest
+     12
+     13 # Копируем зашифрованные файлы из предыдущего этапа
+     14 COPY --from=encryptor /app/encrypted /var/www/html
+     15
+     16 # Устанавливаем права доступа
+     17 RUN chown -R www-data:www-data /var/www/html
+     18
+     19 EXPOSE 9000
+     20
+     21 CMD ["php-fpm"]
+
+    4. Подготовка docker-compose.yml
+
+    Создайте или обновите файл docker-compose.yml вашего проекта:
+
+      1 version: '3.8'
+      2
+      3 services:
+      4   app:
+      5     build:
+      6       context: .
+      7       dockerfile: Dockerfile
+      8       args:
+      9         - ENCRYPTION_KEY=${ENCRYPTION_KEY}
+     10     image: laravel-cryphptor-app
+     11     container_name: laravel-cryphptor-app
+     12     restart: unless-stopped
+     13     working_dir: /var/www/html
+     14     environment:
+     15       - DECRYPTION_KEY=${ENCRYPTION_KEY}
+     16     networks:
+     17       - laravel-network
+     18
+     19   nginx:
+     20     image: nginx:alpine
+     21     container_name: laravel-cryphptor-nginx
+     22     restart: unless-stopped
+     23     ports:
+     24       - "8000:80"
+     25     volumes:
+     26       - ./encrypted:/var/www/html  # или используйте volume из контейнера app
+     27       - ./nginx.conf:/etc/nginx/conf.d/default.conf
+     28     depends_on:
+     29       - app
+     30     networks:
+     31       - laravel-network
+     32
+     33 networks:
+     34   laravel-network:
+     35     driver: bridge
+
+    5. Создание .env файла
+
+    Создайте файл .env в корне вашего проекта:
+
+     1 ENCRYPTION_KEY=ваш_секретный_ключ_длиной_32_символа
+
+    6. Конфигурация Nginx
+
+    Создайте файл nginx.conf для проксирования запросов к PHP-FPM:
+
+      1 server {
+      2     listen 80;
+      3     index index.php index.html;
+      4     root /var/www/html/public;
+      5
+      6     location ~ \.php$ {
+      7         try_files $uri =404;
+      8         fastcgi_split_path_info ^(.+\.php)(/.+)$;
+      9         fastcgi_pass app:9000;  # Имя сервиса PHP-FPM в docker-compose
+     10         fastcgi_index index.php;
+     11         include fastcgi_params;
+     12         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+     13         fastcgi_param PATH_INFO $fastcgi_path_info;
+     14     }
+     15
+     16     location / {
+     17         try_files $uri $uri/ /index.php?$query_string;
+     18     }
+     19 }
+
+    7. Запуск проекта
+
+     1. Убедитесь, что вы создали файл .env с вашим ключом.
+
+     2. Запустите проект:
+
+     1 docker-compose up -d
+
+    После запуска ваш зашифрованный Laravel-проект будет доступен по адресу http://localhost:8000, а расширение cryphptor
+    будет автоматически дешифровать файлы во время выполнения с использованием ключа, указанного в переменной окружения
+    DECRYPTION_KEY.
+
+    Важно: Убедитесь, что ваш ключ дешифровки надежно защищен и не хранится в открытом виде в репозитории.
+
+

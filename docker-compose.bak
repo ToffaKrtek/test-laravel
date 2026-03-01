@@ -1,0 +1,126 @@
+version: '3.8'
+
+services:
+  # Application Build Service
+  # app-build:
+  #   build:
+  #     context: .
+  #     dockerfile: ./src/Dockerfile
+  #   image: test-laravel:latest
+  #   container_name: laravel_app_build
+
+  # PHP-FPM Service
+  app:
+    image: test-laravel:latest
+    container_name: laravel_app
+    restart: unless-stopped
+    working_dir: /var/www/laravel
+    environment:
+      - DECRYPTION_KEY=testencryptionkey12345
+      - ENCRYPTION_KEY=testencryptionkey12345
+    volumes:
+      # - ./src:/var/www/laravel
+      - ./php/local.ini:/usr/local/etc/php/conf.d/local.ini
+    networks:
+      - laravel
+
+  # Nginx Service
+  nginx:
+    image: nginx:alpine
+    container_name: laravel_nginx
+    restart: unless-stopped
+    ports:
+      - "8000:80"
+    volumes:
+      - ./src:/var/www/laravel
+      - ./nginx/conf.d/:/etc/nginx/conf.d/
+    depends_on:
+      - app
+    networks:
+      - laravel
+
+  # Redis Service (for queues and caching)
+  redis:
+    image: redis:alpine
+    container_name: laravel_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - laravel
+
+  # MySQL Database Service
+  db:
+    image: mysql:8.0
+    container_name: laravel_db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: laravel
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_PASSWORD: password
+      MYSQL_USER: laravel
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d
+    networks:
+      - laravel
+
+  # Laravel Queue Worker
+  queue:
+    image: test-laravel:latest
+    container_name: laravel_queue
+    restart: unless-stopped
+    working_dir: /var/www/laravel
+    environment:
+      - DECRYPTION_KEY=testencryptionkey12345
+      - ENCRYPTION_KEY=testencryptionkey12345
+    # volumes:
+    #   - ./src:/var/www/laravel
+    command: php artisan queue:work --tries=3
+    depends_on:
+      - redis
+      - db
+    networks:
+      - laravel
+
+  # Laravel Reverb (WebSocket Server)
+  reverb:
+    image: test-laravel:latest
+    container_name: laravel_reverb
+    restart: unless-stopped
+    working_dir: /var/www/laravel
+    environment:
+      - DECRYPTION_KEY=testencryptionkey12345
+      - ENCRYPTION_KEY=testencryptionkey12345
+    # volumes:
+    #   - ./src:/var/www/laravel
+    command: php artisan reverb:start --host=0.0.0.0 --port=8080
+    ports:
+      - "8080:8080"
+    depends_on:
+      - app
+    networks:
+      - laravel
+
+  # MailHog for email testing
+  mailhog:
+    image: mailhog/mailhog
+    container_name: laravel_mailhog
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    networks:
+      - laravel
+
+networks:
+  laravel:
+    driver: bridge
+
+volumes:
+  redis_data:
+  mysql_data:

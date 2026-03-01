@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laravel Test Project</title>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <!-- Use Reverb client instead of Pusher -->
+    <script src="/reverb/client.js"></script>
+    <style>
+        /* Dark theme styles */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 40px;
+            background-color: #121212;
+            color: #e0e0e0;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background-color: #1e1e1e;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+        }
+        h1, h2 {
+            color: #bb86fc;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            color: #bb86fc;
+        }
+        input[type="file"], input[type="text"], button {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #333;
+            border-radius: 4px;
+            background-color: #2d2d2d;
+            color: #e0e0e0;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #03dac6;
+            color: #121212;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #01a899;
+        }
+        #status {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 4px;
+            background-color: #2d2d2d;
+        }
+        .success {
+            background-color: #4caf50;
+            color: white;
+            padding: 10px;
+            border-radius: 4px;
+        }
+        .info {
+            background-color: #2196f3;
+            color: white;
+            padding: 10px;
+            border-radius: 4px;
+        }
+        .error {
+            background-color: #f44336;
+            color: white;
+            padding: 10px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Laravel Test Project</h1>
+
+        <h2>File Upload</h2>
+        <form id="uploadForm" enctype="multipart/form-data">
+            <div class="form-group">
+                <label for="file">Select File:</label>
+                <input type="file" id="file" name="file" required>
+            </div>
+            <button type="submit">Upload File</button>
+        </form>
+
+        <h2>Queue Processing</h2>
+        <button id="processJobBtn">Process Job in Queue</button>
+
+        <div id="status"></div>
+    </div>
+
+    <script>
+        // Initialize Reverb connection
+        const client = new Reverb({
+            appId: '{{ env("REVERB_APP_KEY", "app-key") }}',
+            key: '{{ env("REVERB_APP_KEY", "app-key") }}',
+            secret: '{{ env("REVERB_APP_SECRET", "app-secret") }}',
+            wsHost: window.location.hostname,
+            wsPort: 8080,
+            wssPort: 8080,
+            forceTLS: false,
+            enabledTransports: ['ws'],
+        });
+
+        // Subscribe to the channel
+        const channel = client.subscribe('job-status');
+        channel.bind('App\\Events\\JobProcessedEvent', function(data) {
+            document.getElementById('status').innerHTML =
+                '<div class="success">Job processed successfully with data: ' + data.data + '</div>';
+        });
+
+        document.getElementById('uploadForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            console.log('Upload form submitted');
+
+            var formData = new FormData();
+            formData.append('file', document.getElementById('file').files[0]);
+
+            fetch('/upload', {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('status').innerHTML =
+                    '<div class="success">' + data.message + '</div>';
+            })
+            .catch(error => {
+                console.error('Upload error:', error);
+                document.getElementById('status').innerHTML =
+                    '<div class="error">Error uploading file</div>';
+            });
+        });
+
+        document.getElementById('processJobBtn').addEventListener('click', function() {
+            console.log('Process job button clicked');
+            fetch('/process-job', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                },
+                body: JSON.stringify({ data: 'Sample job data ' + new Date().toISOString() })
+            })
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('status').innerHTML =
+                    '<div class="info">Job dispatched to queue. Waiting for processing...</div>';
+            })
+            .catch(error => {
+                console.error('Job dispatch error:', error);
+                document.getElementById('status').innerHTML =
+                    '<div class="error">Error dispatching job</div>';
+            });
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+services:
+  # PHP-FPM Service
+  app:
+    # image: laravel-encrypted
+    image: laravel-xorcrypto
+    container_name: laravel_app
+    restart: unless-stopped
+    working_dir: /var/www/laravel
+    environment:
+      - DECRYPTION_KEY=test_encryption_key
+      - XOR_DECRYPT_KEY=test_encryption_key
+    networks:
+      - laravel
+
+  # Nginx Service
+  nginx:
+    image: nginx:alpine
+    container_name: laravel_nginx
+    restart: unless-stopped
+    ports:
+      - "8000:80"
+    volumes:
+      - ./nginx/conf.d/:/etc/nginx/conf.d/
+    depends_on:
+      - app
+    networks:
+      - laravel
+
+  # Redis Service (for queues and caching)
+  redis:
+    image: redis:alpine
+    container_name: laravel_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - laravel
+
+  # MySQL Database Service
+  db:
+    image: mysql:8.0
+    container_name: laravel_db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: laravel
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_PASSWORD: password
+      MYSQL_USER: laravel
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d
+    networks:
+      - laravel
+
+  # Laravel Queue Worker
+  queue:
+    image: laravel-xorcrypto
+    container_name: laravel_queue
+    restart: unless-stopped
+    working_dir: /var/www/laravel
+    environment:
+      - DECRYPTION_KEY=testencryptionkey12345testencrypt
+      - XOR_DECRYPT_KEY=test_encryption_key
+    command: php artisan queue:work --tries=3
+    depends_on:
+      - redis
+      - db
+    networks:
+      - laravel
+
+  # Laravel Reverb (WebSocket Server)
+  reverb:
+    image: laravel-xorcrypto
+    container_name: laravel_reverb
+    restart: unless-stopped
+    working_dir: /var/www/laravel
+    environment:
+      - DECRYPTION_KEY=testencryptionkey12345testencrypt
+      - XOR_DECRYPT_KEY=test_encryption_key
+    command: php artisan reverb:start --host=0.0.0.0 --port=8080
+    ports:
+      - "8080:8080"
+    depends_on:
+      - app
+    networks:
+      - laravel
+
+  # MailHog for email testing
+  mailhog:
+    image: mailhog/mailhog
+    container_name: laravel_mailhog
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    networks:
+      - laravel
+
+networks:
+  laravel:
+    driver: bridge
+
+volumes:
+  redis_data:
+  mysql_data:
